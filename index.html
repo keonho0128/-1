@@ -1,0 +1,665 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>육각 세계 영토 전쟁 - 프로토타입 v2</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans KR", sans-serif;
+      background: #0b1623;
+      color: #eef4f8;
+      display: flex;
+      flex-direction: column;
+      min-height: 100vh;
+    }
+
+    header {
+      background: #132438;
+      border-bottom: 1px solid #243e5c;
+      padding: 10px 16px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .title-box { font-weight: 700; font-size: 16px; color: #7cc4ff; }
+    .stats {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      font-size: 13px;
+    }
+    .stat-pill {
+      background: #0b1623;
+      border: 1px solid #2a496e;
+      padding: 4px 10px;
+      border-radius: 999px;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .war-badge {
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-weight: 700;
+      font-size: 12px;
+    }
+    .war-on { background: #b91c1c; color: #fff; }
+    .war-off { background: #1e3a5f; color: #93c5fd; }
+
+    main {
+      display: flex;
+      flex: 1;
+      min-height: 520px;
+    }
+    #map-container {
+      flex: 1;
+      background: radial-gradient(circle at center, #112a45 0%, #091524 100%);
+      overflow: auto;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      min-width: 0;
+    }
+    svg#hex-map {
+      display: block;
+      width: 920px;
+      height: 480px;
+      max-width: 100%;
+      flex-shrink: 0;
+      user-select: none;
+    }
+
+    .hex-tile {
+      cursor: pointer;
+      transition: filter 0.15s, stroke 0.15s;
+    }
+    .hex-tile:hover { filter: brightness(1.22); }
+    .hex-selected { stroke: #facc15 !important; stroke-width: 3 !important; }
+    .hex-icon {
+      font-size: 12px;
+      text-anchor: middle;
+      dominant-baseline: central;
+      pointer-events: none;
+    }
+
+    aside {
+      width: 310px;
+      flex-shrink: 0;
+      background: #102033;
+      border-left: 1px solid #243e5c;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      overflow-y: auto;
+    }
+    .card {
+      background: #162b44;
+      border: 1px solid #27476b;
+      border-radius: 10px;
+      padding: 12px;
+    }
+    .card h3 {
+      margin: 0 0 8px 0;
+      font-size: 14px;
+      color: #93c5fd;
+    }
+    .info-row {
+      display: flex;
+      justify-content: space-between;
+      font-size: 13px;
+      margin-bottom: 5px;
+      color: #d6e4f0;
+    }
+    button {
+      width: 100%;
+      padding: 8px 10px;
+      margin-top: 6px;
+      border: none;
+      border-radius: 8px;
+      font-weight: 600;
+      font-size: 13px;
+      cursor: pointer;
+      background: #2563eb;
+      color: #fff;
+    }
+    button:hover:not(:disabled) { background: #1d4ed8; }
+    button:disabled { background: #334155; color: #94a3b8; cursor: not-allowed; }
+    .btn-green { background: #059669; }
+    .btn-amber { background: #d97706; }
+    .btn-red { background: #dc2626; }
+    .btn-row { display: flex; gap: 6px; }
+    .btn-row button { flex: 1; }
+
+    #log {
+      font-size: 12px;
+      line-height: 1.45;
+      max-height: 170px;
+      overflow-y: auto;
+      color: #cbd5e1;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .log-item {
+      background: #0d1a29;
+      padding: 5px 8px;
+      border-radius: 6px;
+      border-left: 3px solid #38bdf8;
+    }
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      font-size: 11px;
+      color: #b6c9dc;
+    }
+    .legend span { display: flex; align-items: center; gap: 4px; }
+    .dot { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
+
+    @media (max-width: 860px) {
+      main { flex-direction: column; }
+      aside { width: 100%; border-left: none; border-top: 1px solid #243e5c; }
+      svg#hex-map { height: auto; }
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <div class="title-box">🌍 육각 세계 영토 전쟁 (Prototype v2)</div>
+    <div class="stats">
+      <div class="stat-pill">💰 골드: <b id="stat-gold">500</b></div>
+      <div class="stat-pill">⛏️ 광물: <b id="stat-ore">0</b></div>
+      <div class="stat-pill">⚔️ 무기: <b id="stat-weapon">0</b></div>
+      <div class="stat-pill">🛡️ 보호구: <b id="stat-armor">0</b></div>
+      <div class="stat-pill">⭐ A급 방어구: <b id="stat-a-armor">0</b></div>
+      <div class="stat-pill">🚩 내 영토: <b id="stat-tiles">0</b></div>
+      <div id="war-status" class="war-badge war-off">평화 시간</div>
+    </div>
+  </header>
+
+  <main>
+    <div id="map-container">
+      <svg id="hex-map" width="920" height="480" viewBox="0 0 920 480" xmlns="http://www.w3.org/2000/svg"></svg>
+    </div>
+
+    <aside>
+      <div class="card">
+        <h3>선택한 타일 정보</h3>
+        <div id="tile-info">
+          <p style="font-size:13px; color:#94a3b8; margin:0;">
+            지도에서 육각형 영토를 클릭해 주세요!<br>
+            처음 클릭하는 빈 육지 타일이 <b>시작 본진</b>이 됩니다.
+          </p>
+        </div>
+        <div id="tile-actions"></div>
+      </div>
+
+      <div class="card">
+        <h3>테스트 컨트롤</h3>
+        <div class="info-row">
+          <span>침략 가능 시간</span>
+          <span id="war-hours-label">19:00 ~ 22:00</span>
+        </div>
+        <button id="toggle-war-btn" class="btn-amber">테스트용: 전쟁 타임 강제 전환</button>
+        <button id="bonus-gold-btn" class="btn-green">테스트용: +200 골드 받기</button>
+        <div style="margin-top:8px;" class="legend">
+          <span><i class="dot" style="background:#3b82f6"></i>내 영토</span>
+          <span><i class="dot" style="background:#ef4444"></i>상대(AI)</span>
+          <span><i class="dot" style="background:#f59e0b"></i>DMZ</span>
+          <span>⛏️폐광산</span>
+          <span>🏭폐공장</span>
+          <span>🏥폐병원</span>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>진행 로그</h3>
+        <div id="log"></div>
+      </div>
+    </aside>
+  </main>
+
+  <script>
+    const CONFIG = {
+      START_GOLD: 500,
+      EXPAND_COST: 30,
+      MINE_COST: 150,
+      FACTORY_COST: 200,
+      HOSPITAL_COST: 30,
+      CRAFT_ORE_COST: 5,
+      FACILITY_COUNT: 5,
+      WAR_START_HOUR: 19,
+      WAR_END_HOUR: 22,
+      MINE_INTERVAL_MS: 60000,
+      PASSIVE_GOLD_PER_TILE: 5
+    };
+
+    const state = {
+      gold: CONFIG.START_GOLD,
+      ore: 0,
+      weapon: 0,
+      armor: 0,
+      aArmor: 0,
+      started: false,
+      selectedId: null,
+      forceWarTime: false,
+      tiles: [],
+      tileMap: new Map()
+    };
+
+    const WORLD_PATTERN = [
+      "000000000000000000000000",
+      "001111100001100111111100",
+      "011111110001111111111110",
+      "011111100011111111111100",
+      "001111000011111111111000",
+      "000110000011111111110000",
+      "000011100001111001101000",
+      "000001110001110000001100",
+      "000001110000110000011100",
+      "000001100000100000011100",
+      "000001000000000000000000",
+      "000000000000000000000000",
+      "000000000000000000000000"
+    ];
+
+    const COLS = WORLD_PATTERN[0].length;
+    const ROWS = WORLD_PATTERN.length;
+    const HEX_R = 20;
+    const HEX_W = Math.sqrt(3) * HEX_R;
+    const HEX_H = 2 * HEX_R;
+
+    function hexCenter(col, row) {
+      const offsetX = (row % 2 === 1) ? HEX_W / 2 : 0;
+      return {
+        x: 38 + col * HEX_W + offsetX,
+        y: 38 + row * (HEX_H * 0.75)
+      };
+    }
+
+    function hexPoints(cx, cy, r) {
+      const pts = [];
+      for (let i = 0; i < 6; i++) {
+        const angle = (Math.PI / 180) * (60 * i - 30);
+        pts.push(`${(cx + r * Math.cos(angle)).toFixed(1)},${(cy + r * Math.sin(angle)).toFixed(1)}`);
+      }
+      return pts.join(" ");
+    }
+
+    function getNeighbors(col, row) {
+      const evenDirs = [[1,0],[0,-1],[-1,-1],[-1,0],[-1,1],[0,1]];
+      const oddDirs  = [[1,0],[1,-1],[0,-1],[-1,0],[0,1],[1,1]];
+      const dirs = (row % 2 === 0) ? evenDirs : oddDirs;
+      const list = [];
+      for (const [dc, dr] of dirs) {
+        const n = state.tileMap.get(`${col + dc},${row + dr}`);
+        if (n && n.isLand) list.push(n);
+      }
+      return list;
+    }
+
+    function initMap() {
+      const landTiles = [];
+      for (let r = 0; r < ROWS; r++) {
+        for (let c = 0; c < COLS; c++) {
+          const isLand = WORLD_PATTERN[r][c] === "1";
+          const tile = {
+            id: `${c},${r}`,
+            col: c,
+            row: r,
+            isLand,
+            owner: null,
+            facility: null,
+            workers: 0,
+            factoryOwned: false
+          };
+          state.tiles.push(tile);
+          state.tileMap.set(tile.id, tile);
+          if (isLand) landTiles.push(tile);
+        }
+      }
+
+      const aiIds = ["14,3", "15,3"];
+      for (const id of aiIds) {
+        const t = state.tileMap.get(id);
+        if (t && t.isLand) t.owner = "ai";
+      }
+
+      const shuffled = landTiles.filter(t => !t.owner).sort(() => Math.random() - 0.5);
+      const types = [
+        ...Array(CONFIG.FACILITY_COUNT).fill("mine"),
+        ...Array(CONFIG.FACILITY_COUNT).fill("factory"),
+        ...Array(CONFIG.FACILITY_COUNT).fill("hospital")
+      ];
+      for (const type of types) {
+        let picked = shuffled.find(t => {
+          if (t.facility) return false;
+          return getNeighbors(t.col, t.row).every(n => !n.facility);
+        }) || shuffled.find(t => !t.facility);
+        if (picked) picked.facility = type;
+      }
+
+      renderMap();
+      updateUI();
+      addLog("지도에서 원하는 육각형 영토 1개를 선택해 게임을 시작하세요!");
+    }
+
+    function isWarTime() {
+      if (state.forceWarTime) return true;
+      const now = new Date();
+      const hour = now.getHours();
+      return hour >= CONFIG.WAR_START_HOUR && hour < CONFIG.WAR_END_HOUR;
+    }
+
+    function renderMap() {
+      const svg = document.getElementById("hex-map");
+      svg.innerHTML = "";
+
+      for (const t of state.tiles) {
+        const { x, y } = hexCenter(t.col, t.row);
+        const poly = document.createElementNS("http://www.w3.org/2000/svg", "polygon");
+        poly.setAttribute("points", hexPoints(x, y, HEX_R - 1));
+
+        let fill = "#0f2238";
+        let stroke = "#173252";
+        if (t.isLand) {
+          fill = "#2d5a47";
+          stroke = "#1b3a2e";
+        }
+        if (t.owner === "me") { fill = "#2563eb"; stroke = "#93c5fd"; }
+        if (t.owner === "ai") { fill = "#dc2626"; stroke = "#fca5a5"; }
+        if (t.owner === "dmz") { fill = "#d97706"; stroke = "#fde68a"; }
+
+        poly.setAttribute("fill", fill);
+        poly.setAttribute("stroke", stroke);
+        poly.setAttribute("stroke-width", "1.2");
+        if (t.isLand) {
+          poly.classList.add("hex-tile");
+          if (state.selectedId === t.id) poly.classList.add("hex-selected");
+          poly.addEventListener("click", () => selectTile(t.id));
+        }
+        svg.appendChild(poly);
+
+        let label = "";
+        if (t.owner === "dmz") label = "🕊️";
+        else if (t.facility === "mine") label = "⛏️";
+        else if (t.facility === "factory") label = "🏭";
+        else if (t.facility === "hospital") label = "🏥";
+
+        if (label) {
+          const text = document.createElementNS("http://www.w3.org/2000/svg", "text");
+          text.setAttribute("x", x);
+          text.setAttribute("y", y);
+          text.classList.add("hex-icon");
+          text.textContent = label;
+          svg.appendChild(text);
+        }
+      }
+    }
+
+    function selectTile(id) {
+      state.selectedId = id;
+      renderMap();
+      renderSidePanel();
+    }
+
+    function getFacilityName(type) {
+      if (type === "mine") return "폐광산";
+      if (type === "factory") return "폐공장";
+      if (type === "hospital") return "폐병원 (공용)";
+      return "일반 영토";
+    }
+
+    function isAdjacentToMe(tile) {
+      return getNeighbors(tile.col, tile.row).some(n => n.owner === "me");
+    }
+
+    function renderSidePanel() {
+      const infoEl = document.getElementById("tile-info");
+      const actEl = document.getElementById("tile-actions");
+      actEl.innerHTML = "";
+
+      const t = state.tileMap.get(state.selectedId);
+      if (!t) return;
+
+      const ownerText =
+        t.owner === "me" ? "내 영토" :
+        t.owner === "ai" ? "상대(AI) 영토" :
+        t.owner === "dmz" ? "DMZ (비무장지대)" : "중립(빈 땅)";
+
+      infoEl.innerHTML = `
+        <div class="info-row"><span>좌표</span><b>(${t.col}, ${t.row})</b></div>
+        <div class="info-row"><span>소유</span><b>${ownerText}</b></div>
+        <div class="info-row"><span>시설</span><b>${getFacilityName(t.facility)}</b></div>
+        ${t.facility === "mine" && t.owner === "me"
+          ? `<div class="info-row"><span>채굴 인원</span><b>${t.workers}명 (분당 +${t.workers} 광물)</b></div>`
+          : ""}
+      `;
+
+      if (!state.started && !t.owner) {
+        addBtn(actEl, "이곳을 시작 영토로 선택", "btn-green", () => {
+          t.owner = "me";
+          state.started = true;
+          addLog(`(${t.col},${t.row}) 영토를 시작 본진으로 선택했습니다!`);
+          updateAll();
+        });
+        return;
+      }
+
+      if (t.facility === "hospital" && state.started) {
+        addBtn(actEl, `🏥 폐병원 뽑기 (${CONFIG.HOSPITAL_COST}G)`, "btn-amber", () => useHospital());
+      }
+
+      if (t.owner === "dmz") {
+        const p = document.createElement("p");
+        p.style.cssText = "font-size:12px; color:#fde68a; margin-top:8px;";
+        p.textContent = "휴전 합의로 생성된 DMZ입니다. 누구도 침범하거나 통과할 수 없습니다.";
+        actEl.appendChild(p);
+        return;
+      }
+
+      if (t.owner === null && state.started) {
+        const adj = isAdjacentToMe(t);
+        const btn = addBtn(actEl, `🚩 빈 영토 확장 (${CONFIG.EXPAND_COST}G)`, "btn-green", () => {
+          if (state.gold < CONFIG.EXPAND_COST) return addLog("골드가 부족합니다.");
+          state.gold -= CONFIG.EXPAND_COST;
+          t.owner = "me";
+          addLog(`(${t.col},${t.row}) 영토를 확장했습니다.`);
+          updateAll();
+        });
+        if (!adj) {
+          btn.disabled = true;
+          btn.textContent = "내 영토와 인접해야 확장 가능";
+        }
+      }
+
+      if (t.owner === "ai" && state.started) {
+        const adj = isAdjacentToMe(t);
+        const warBtn = addBtn(actEl, "⚔️ 침략하기 (전쟁 타임 전용)", "btn-red", () => {
+          if (!isWarTime()) return addLog("지금은 평화 시간입니다! 전쟁 타임에만 침략할 수 있습니다.");
+          const power = 1 + state.weapon;
+          addLog(`(${t.col},${t.row}) 침략! 내 공격력(${power})으로 상대 영토를 점령했습니다!`);
+          t.owner = "me";
+          updateAll();
+        });
+        if (!adj || !isWarTime()) warBtn.disabled = true;
+
+        const dmzBtn = addBtn(actEl, "🕊️ 상호 기권/휴전 (DMZ 생성)", "btn-amber", () => {
+          t.owner = "dmz";
+          addLog(`합의 휴전! (${t.col},${t.row}) 지역이 DMZ(비무장지대)로 지정되었습니다.`);
+          updateAll();
+        });
+        if (!adj) dmzBtn.disabled = true;
+      }
+
+      if (t.owner === "me" && t.facility === "mine") {
+        if (t.workers === 0) {
+          addBtn(actEl, `⛏️ 폐광산 인수 (${CONFIG.MINE_COST}G)`, "btn-green", () => {
+            if (state.gold < CONFIG.MINE_COST) return addLog("골드가 부족합니다.");
+            state.gold -= CONFIG.MINE_COST;
+            t.workers = 1;
+            addLog(`(${t.col},${t.row}) 폐광산을 인수했습니다! (채굴 1명 시작)`);
+            updateAll();
+          });
+        } else {
+          const row = document.createElement("div");
+          row.className = "btn-row";
+          addBtn(row, "인원 -1", "", () => {
+            if (t.workers > 1) { t.workers--; updateAll(); }
+          });
+          addBtn(row, "인원 +1", "btn-green", () => {
+            t.workers++;
+            addLog(`광산 인원이 ${t.workers}명으로 늘었습니다 (분당 +${t.workers} 광물).`);
+            updateAll();
+          });
+          actEl.appendChild(row);
+        }
+      }
+
+      if (t.owner === "me" && t.facility === "factory") {
+        if (!t.factoryOwned) {
+          addBtn(actEl, `🏭 폐공장 인수 (${CONFIG.FACTORY_COST}G)`, "btn-green", () => {
+            if (state.gold < CONFIG.FACTORY_COST) return addLog("골드가 부족합니다.");
+            state.gold -= CONFIG.FACTORY_COST;
+            t.factoryOwned = true;
+            addLog(`(${t.col},${t.row}) 폐공장을 인수했습니다! 광물 5개로 제작 가능합니다.`);
+            updateAll();
+          });
+        } else {
+          const row = document.createElement("div");
+          row.className = "btn-row";
+          addBtn(row, `⚔️ 무기 제작 (${CONFIG.CRAFT_ORE_COST}광물)`, "", () => craftItem("weapon"));
+          addBtn(row, `🛡️ 보호구 제작 (${CONFIG.CRAFT_ORE_COST}광물)`, "btn-green", () => craftItem("armor"));
+          actEl.appendChild(row);
+        }
+      }
+    }
+
+    function addBtn(parent, label, cls, onClick) {
+      const btn = document.createElement("button");
+      btn.textContent = label;
+      if (cls) btn.className = cls;
+      btn.addEventListener("click", onClick);
+      parent.appendChild(btn);
+      return btn;
+    }
+
+    function craftItem(type) {
+      if (state.ore < CONFIG.CRAFT_ORE_COST) {
+        return addLog(`광물이 부족합니다! (필요: ${CONFIG.CRAFT_ORE_COST}개)`);
+      }
+      state.ore -= CONFIG.CRAFT_ORE_COST;
+      if (type === "weapon") {
+        state.weapon++;
+        addLog("공장에서 [무기] 1개를 제작했습니다!");
+      } else {
+        state.armor++;
+        addLog("공장에서 [보호구] 1개를 제작했습니다!");
+      }
+      updateAll();
+    }
+
+    function useHospital() {
+      if (state.gold < CONFIG.HOSPITAL_COST) {
+        return addLog("골드가 부족합니다!");
+      }
+      state.gold -= CONFIG.HOSPITAL_COST;
+      const r = Math.random() * 100;
+      if (r < 50) {
+        state.gold += 15;
+        addLog("🏥 뽑기 결과: 15골드 획득 (50%)");
+      } else if (r < 80) {
+        state.gold += 50;
+        addLog("🏥 뽑기 결과: 50골드 획득! (30%)");
+      } else if (r < 95) {
+        state.gold += 100;
+        addLog("🏥 뽑기 결과: 100골드 대박! (15%)");
+      } else {
+        state.aArmor++;
+        addLog("🏥 🎉 뽑기 대성공!! [A급 방어구] 획득! (5%)");
+      }
+      updateAll();
+    }
+
+    function addLog(msg) {
+      const log = document.getElementById("log");
+      const item = document.createElement("div");
+      item.className = "log-item";
+      const time = new Date().toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+      item.textContent = `[${time}] ${msg}`;
+      log.prepend(item);
+    }
+
+    function updateUI() {
+      document.getElementById("stat-gold").textContent = state.gold;
+      document.getElementById("stat-ore").textContent = state.ore;
+      document.getElementById("stat-weapon").textContent = state.weapon;
+      document.getElementById("stat-armor").textContent = state.armor;
+      document.getElementById("stat-a-armor").textContent = state.aArmor;
+      const myCount = state.tiles.filter(t => t.owner === "me").length;
+      document.getElementById("stat-tiles").textContent = myCount;
+
+      const warEl = document.getElementById("war-status");
+      if (isWarTime()) {
+        warEl.textContent = "전쟁 타임 (침략 가능)";
+        warEl.className = "war-badge war-on";
+      } else {
+        warEl.textContent = "평화 시간 (침략 불가)";
+        warEl.className = "war-badge war-off";
+      }
+    }
+
+    function updateAll() {
+      renderMap();
+      renderSidePanel();
+      updateUI();
+    }
+
+    setInterval(() => {
+      if (!state.started) return;
+      let mined = 0;
+      let myTiles = 0;
+      for (const t of state.tiles) {
+        if (t.owner === "me") {
+          myTiles++;
+          if (t.facility === "mine" && t.workers > 0) mined += t.workers;
+        }
+      }
+      if (mined > 0) {
+        state.ore += mined;
+        addLog(`⛏️ 자동 채굴 완료: 광물 +${mined}개`);
+      }
+      if (myTiles > 0) {
+        const gain = myTiles * CONFIG.PASSIVE_GOLD_PER_TILE;
+        state.gold += gain;
+      }
+      updateUI();
+    }, CONFIG.MINE_INTERVAL_MS);
+
+    document.getElementById("toggle-war-btn").addEventListener("click", () => {
+      state.forceWarTime = !state.forceWarTime;
+      addLog(state.forceWarTime ? "테스트: 전쟁 타임이 켜졌습니다!" : "테스트: 전쟁 타임이 꺼졌습니다.");
+      updateAll();
+    });
+    document.getElementById("bonus-gold-btn").addEventListener("click", () => {
+      state.gold += 200;
+      addLog("테스트: +200골드를 받았습니다.");
+      updateAll();
+    });
+
+    if (document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", initMap);
+    } else {
+      initMap();
+    }
+  </script>
+</body>
+</html>
